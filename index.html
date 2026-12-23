@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rijtjes</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#14503c">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body { font: 15px system-ui, sans-serif; background: #14503c; color: #fff; height: 100dvh;
+         display: flex; flex-direction: column; touch-action: manipulation; user-select: none; -webkit-user-select: none;
+         padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  button { font: inherit; border: 0; cursor: pointer; }
+  .btn { background: #f4ecd8; color: #222; border-radius: 10px; padding: 0 14px; min-height: 44px; font-weight: 600; }
+  .btn.main { background: #ffcc33; }
+  header { display: flex; gap: 6px; padding: 8px; align-items: center; flex-wrap: wrap; }
+  .who { background: #0004; border-radius: 8px; padding: 4px 6px; font-size: 12px; }
+  .who.turn { background: #ffcc33; color: #222; }
+  header { gap: 4px; }
+  header .btn { margin-left: auto; padding: 0 10px; }
+  .btn:disabled { opacity: .45; }
+  #msg { padding: 2px 10px 6px; min-height: 26px; text-align: center; }
+  #table { flex: 1; min-height: 0; overflow: auto; display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; align-content: flex-start; }
+  .set { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px; border-radius: 8px; background: #0003; max-width: 100%; }
+  .set.bad { outline: 2px solid #ff7b6b; }
+  .add { min-width: 38px; min-height: 40px; border-radius: 8px; border: 2px dashed #fff9; background: none; color: #fff; padding: 0 10px; }
+  .tile { width: clamp(26px, 6.8vw, 40px); aspect-ratio: 3/4; border-radius: 5px; background: #f8f1dc; box-shadow: 0 2px 0 #b9ae8e;
+          font-weight: 800; font-size: clamp(15px, 4vw, 22px); display: grid; place-items: center; }
+  .c0 { color: #c8102e; } .c1 { color: #0057b8; } .c2 { color: #c56200; } .c3 { color: #111; } .j { color: #8a2be2; }
+  .tile.sel { transform: translateY(-5px); outline: 3px solid #ffcc33; }
+  .tile.new { background: #fff6a8; }
+  #bottom { background: #6b4a2b; padding: 8px; }
+  #rack { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; padding: 6px 0 8px; max-height: 32dvh; overflow: auto; }
+  #rack .tile { width: clamp(32px, 9.6vw, 48px); font-size: clamp(18px, 5.4vw, 26px); }
+  #bar { display: flex; gap: 6px; justify-content: space-between; }
+  #bar .btn { flex: 1; padding: 0 6px; }
+  dialog { margin: auto; border: 0; border-radius: 14px; padding: 20px; max-width: 320px; width: 90%; text-align: center; }
+  dialog p { margin: 8px 0 14px; line-height: 1.4; white-space: pre-line; }
+  dialog .btn { width: 100%; margin-top: 8px; border: 1px solid #0002; }
+</style>
+</head>
+<body>
+<header id="head"></header>
+<div id="msg" role="status"></div>
+<main id="table"></main>
+<section id="bottom">
+  <div id="rack"></div>
+  <div id="bar">
+    <button class="btn" id="sort">Sorteer</button>
+    <button class="btn" id="back" hidden>Naar rek</button>
+    <button class="btn" id="undo">Herstel</button>
+    <button class="btn" id="draw">Pak steen</button>
+    <button class="btn main" id="done">Klaar</button>
+  </div>
+</section>
+<dialog id="dlg">
+  <h2 id="dlgTitle"></h2>
+  <p id="dlgText"></p>
+  <button class="btn" data-n="1">Nieuw spel: 1 tegenstander</button>
+  <button class="btn" data-n="2">Nieuw spel: 2 tegenstanders</button>
+  <button class="btn" data-n="3">Nieuw spel: 3 tegenstanders</button>
+  <button class="btn main" id="close">Doorspelen</button>
+</dialog>
+
+<script src="game.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const KEY = 'rijtjes';
+const NAMES = ['rood', 'blauw', 'oranje', 'zwart'];
+let S, sel = new Set(), byColor = true;
+
+const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+const me = () => S.players[0];
+const myTurn = () => S.turn === 0 && !S.over;
+const played = () => S.start.rack.filter(i => !me().rack.includes(i));
+
+function newGame(opponents) {
+  const pool = [...Array(106).keys()];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  const players = Array.from({ length: opponents + 1 }, (_, i) =>
+    ({ name: i ? `Pc ${i}` : 'Jij', rack: pool.splice(0, 14), opened: false }));
+  S = { players, pool, table: [], turn: 0, passes: 0, fresh: [], over: null, msg: 'Jij begint. Eerste keer: minstens 30 punten.' };
+  sortRack();
+  startTurn();
+}
+
+function startTurn() {
+  S.start = { table: S.table.map(s => [...s]), rack: [...me().rack] };
+  sel.clear();
+  save(); render();
+  if (S.turn && !S.over) setTimeout(computer, 900, S);
+}
+
+function computer(game) {
+  if (game !== S) return; // intussen een nieuw spel
+  const p = S.players[S.turn];
+  const move = aiMove(p.rack, S.table, p.opened);
+  if (move) {
+    S.fresh = p.rack.filter(i => !move.rack.includes(i));
+    S.msg = `${p.name} legt ${S.fresh.length} ${S.fresh.length > 1 ? 'stenen' : 'steen'}.`;
+    S.table = move.table; p.rack = move.rack; p.opened = true;
+    endTurn(true);
+  } else {
+    S.fresh = [];
+    S.msg = `${p.name} ${S.pool.length ? 'pakt een steen' : 'past'}.`;
+    drawFor(p);
+  }
+}
+
+function drawFor(p) {
+  const drew = S.pool.length > 0;
+  if (drew) p.rack.push(S.pool.pop());
+  endTurn(drew);
+}
+
+function endTurn(progress) {
+  const p = S.players[S.turn];
+  S.passes = progress ? 0 : S.passes + 1;
+  const penalty = q => q.rack.reduce((t, i) => t + (isJoker(i) ? 30 : num(i)), 0);
+  const winner = !p.rack.length ? p
+    : S.passes >= S.players.length ? [...S.players].sort((a, b) => penalty(a) - penalty(b))[0] : null;
+  if (winner) {
+    S.over = `${winner === me() ? 'Jij wint!' : winner.name + ' wint.'}\n` +
+      S.players.filter(q => q !== winner).map(q => `${q.name}: -${penalty(q)} punten`).join('\n');
+  } else S.turn = (S.turn + 1) % S.players.length;
+  startTurn();
+  if (S.over) showMenu();
+}
+
+function sortRack() {
+  const val = i => isJoker(i) ? 999 : byColor ? color(i) * 100 + num(i) : num(i) * 10 + color(i);
+  me().rack.sort((a, b) => val(a) - val(b));
+}
+
+// Verplaats de selectie naar rij `target`, een nieuwe rij (-1) of het rek ('rack').
+function move(target) {
+  let ids = [...sel];
+  if (target === 'rack') ids = ids.filter(i => played().includes(i));
+  const dest = target >= 0 ? S.table[target] : [];
+  me().rack = me().rack.filter(i => !ids.includes(i));
+  S.table = S.table.map(s => s === dest ? s : s.filter(i => !ids.includes(i)));
+  if (target === 'rack') me().rack.push(...ids);
+  else {
+    const at = target >= 0 ? S.table.indexOf(dest) : S.table.length;
+    S.table[at] = arrange([...new Set([...dest, ...ids])]);
+  }
+  S.table = S.table.filter(s => s.length).map(arrange);
+  sel.clear();
+  save(); render();
+}
+
+function tile(id) {
+  const b = document.createElement('button');
+  const joker = isJoker(id);
+  b.className = `tile ${joker ? 'j' : 'c' + color(id)}`;
+  b.textContent = joker ? '★' : num(id);
+  b.ariaLabel = joker ? 'joker' : `${NAMES[color(id)]} ${num(id)}`;
+  b.ariaPressed = sel.has(id);
+  if (sel.has(id)) b.classList.add('sel');
+  if (S.fresh.includes(id) || (myTurn() && S.start.rack.includes(id) && !me().rack.includes(id))) b.classList.add('new');
+  b.onclick = () => {
+    if (!myTurn()) return;
+    sel.has(id) ? sel.delete(id) : sel.add(id);
+    render();
+  };
+  return b;
+}
+
+function addButton(label, aria, target) {
+  const b = document.createElement('button');
+  b.className = 'add';
+  b.textContent = label;
+  b.ariaLabel = aria;
+  b.onclick = () => move(target);
+  return b;
+}
+
+function render() {
+  const menu = document.createElement('button');
+  menu.className = 'btn'; menu.textContent = 'Menu'; menu.onclick = showMenu;
+  $('head').replaceChildren(...S.players.map((p, i) => {
+    const d = document.createElement('div');
+    d.className = 'who' + (i === S.turn ? ' turn' : '');
+    d.textContent = `${p.name}: ${p.rack.length}`;
+    return d;
+  }), Object.assign(document.createElement('div'), { className: 'who', textContent: `Pot: ${S.pool.length}` }), menu);
+  $('msg').textContent = S.msg;
+
+  $('table').replaceChildren(...S.table.map((set, n) => {
+    const d = document.createElement('div');
+    d.className = 'set' + (setValue(set) ? '' : ' bad');
+    d.append(...set.map(tile));
+    if (sel.size && !set.every(i => sel.has(i))) d.append(addButton('+', 'Voeg toe aan deze rij', n));
+    return d;
+  }));
+  if (sel.size) $('table').append(addButton('+ nieuwe rij', 'Nieuwe rij', -1));
+
+  $('rack').replaceChildren(...me().rack.map(tile));
+  const changed = myTurn() && played().length > 0;
+  $('back').hidden = ![...sel].some(i => S.start.rack.includes(i) && !me().rack.includes(i));
+  $('undo').disabled = !myTurn();
+  $('draw').disabled = !myTurn();
+  $('draw').textContent = S.pool.length ? 'Pak steen' : 'Pas';
+  $('done').disabled = !changed;
+}
+
+function restore() {
+  S.table = S.start.table.map(s => [...s]);
+  me().rack = [...S.start.rack];
+  sel.clear();
+}
+
+function showMenu() {
+  $('dlgTitle').textContent = S.over ? 'Spel afgelopen' : 'Rijtjes';
+  $('dlgText').textContent = S.over || 'Maak rijen van 3 of meer: dezelfde kleur oplopend, of hetzelfde getal in verschillende kleuren. Tik stenen aan en daarna op + om ze te leggen. Wie zijn rek leeg heeft, wint.';
+  $('close').hidden = !!S.over;
+  $('dlg').showModal();
+}
+
+$('sort').onclick = () => { byColor = !byColor; sortRack(); save(); render(); };
+$('back').onclick = () => { move('rack'); sortRack(); save(); render(); };
+$('undo').onclick = () => { restore(); sortRack(); save(); render(); };
+$('draw').onclick = () => { restore(); S.fresh = []; S.msg = S.pool.length ? 'Je pakte een steen.' : 'Je paste.'; drawFor(me()); };
+$('done').onclick = () => {
+  const out = played();
+  const error = checkTurn(S.start.table, S.table, out, me().opened);
+  if (error) { S.msg = error; render(); return; }
+  me().opened = true; S.fresh = []; S.msg = 'Mooi gelegd.';
+  endTurn(true);
+};
+$('close').onclick = () => $('dlg').close();
+$('dlg').oncancel = e => { if (S.over) e.preventDefault(); };
+for (const b of document.querySelectorAll('[data-n]')) b.onclick = () => {
+  const busy = S && !S.over && S.table.length;
+  if (busy && !confirm('Huidig spel stoppen?')) return;
+  $('dlg').close();
+  newGame(+b.dataset.n);
+};
+
+try { S = JSON.parse(localStorage.getItem(KEY)); } catch { S = null; }
+if (S) {
+  render();
+  if (S.over) showMenu();
+  else if (S.turn) setTimeout(computer, 900, S);
+} else newGame(1);
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
