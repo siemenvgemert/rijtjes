@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Spelletjes</title>
+<meta name="claude:search" content="A Dutch-language phone arcade with five minigames: a flappy-style flying gull, a 2048 sliding puzzle, memory pairs, a minesweeper with banana peels and a whack-a-mole. Pick a game from bright cobalt, green, yellow and red cards and beat your best score.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Spelletjes">
+<meta name="theme-color" content="#052f9b">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<section id="home">
+  <nav>
+    <img src="merk.webp" alt="soepway">
+    <button id="install" hidden>installeer</button>
+  </nav>
+  <h1>spelletjes</h1>
+  <main id="cards"></main>
+</section>
+
+<section id="play" hidden>
+  <nav>
+    <button id="back">‹ terug</button>
+    <button id="again">opnieuw</button>
+  </nav>
+  <header>
+    <h2 id="name"></h2>
+    <div class="chip"><span id="unit"></span> <b id="score">0</b></div>
+    <div class="chip soft">record <b id="best">–</b></div>
+  </header>
+  <p id="hint"></p>
+  <main id="stage"></main>
+</section>
+
+<dialog id="dlg">
+  <img src="icon-512.png" alt="">
+  <h2 id="dlgTitle"></h2>
+  <p id="dlgText"></p>
+  <button class="btn primary" id="retry">nog een keer</button>
+  <button class="btn" id="others">ander spel</button>
+</dialog>
+
+<script src="logic.js"></script>
+<script src="app.js"></script>
+<script src="games/vlucht.js"></script>
+<script src="games/schuif.js"></script>
+<script src="games/paren.js"></script>
+<script src="games/veger.js"></script>
+<script src="games/vang.js"></script>
+<script>boot();</script>
+</body>
+</html>
