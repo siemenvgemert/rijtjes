@@ -19,7 +19,8 @@ const svg = (inner, box = '0 0 48 48') => `<svg viewBox="${box}" aria-hidden="tr
    bg, fg           kleuren van kaart en scherm
    art              tekening op de kaart (binnenkant van een svg van 160 x 160; de eerste kaart 340 x 160)
    unit, low        woord bij de score, en low: true als een lagere score beter is
-   start(stage, ui) bouwt het spel op in stage */
+   start(stage, ui) bouwt het spel op in stage
+   href             in plaats van start: een spel met een eigen pagina */
 const GAMES = [];
 const game = def => GAMES.push(def);
 
@@ -110,10 +111,11 @@ function home() {
   $('home').hidden = false;
   $('cards').replaceChildren(...GAMES.map((g, i) => {
     const best = store.get('best.' + g.id);
-    const b = el('button', { className: 'card', onclick: () => { location.hash = g.id; } });
+    const b = el('button', { className: 'card', onclick: () => { g.href ? location.assign(g.href) : location.hash = g.id; } });
+    b.classList.toggle('wide', !i || !!g.href);
     b.style.setProperty('--bg', g.bg);
     b.style.setProperty('--fg', g.fg);
-    b.innerHTML = `<svg viewBox="0 0 ${i ? 160 : 340} 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${g.art}</svg>`;
+    b.innerHTML = `<svg viewBox="0 0 ${i && !g.href ? 160 : 340} 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${g.art}</svg>`;
     const label = el('span', { textContent: g.name });
     if (best !== null) label.append(el('small', { textContent: `record ${best}` }));
     b.append(label);
@@ -138,7 +140,7 @@ function play(def, fresh) {
 }
 
 function route() {
-  const def = GAMES.find(g => g.id === location.hash.slice(1));
+  const def = GAMES.find(g => g.start && g.id === location.hash.slice(1));
   def ? play(def) : home();
 }
 
